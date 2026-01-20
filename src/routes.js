@@ -1,10 +1,21 @@
 import { createPuppeteerRouter, Dataset } from 'crawlee';
+import { sleep } from 'crawlee';
 
 export const router = createPuppeteerRouter();
 
 // 預設路由：負責從看板列表頁面抓取所有文章連結
-router.addDefaultHandler(async ({ enqueueLinks, log }) => {
+router.addDefaultHandler(async ({ page, enqueueLinks, log }) => {
     log.info('正在檢索文章列表...');
+    // 模擬真人捲動頁面以加載更多文章
+   // 現在 page 已經定義，可以正常執行了
+    for (let i = 0; i < 3; i++) {
+        log.info(`正在向下捲動第 ${i + 1} 次...`);
+        await page.evaluate(() => window.scrollBy(0, window.innerHeight));
+        
+        // 建議：使用新的等待語法 (Crawlee 推薦)
+        await sleep(2000);
+    }
+
     await enqueueLinks({
         globs: ['https://www.dcard.tw/f/insurance/p/*'],
         label: 'DETAIL',
