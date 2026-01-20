@@ -24,25 +24,37 @@ router.addDefaultHandler(async ({ page, enqueueLinks, log }) => {
 
 // 細節路由：進入文章頁面抓取全文內容
 router.addHandler('DETAIL', async ({ page, request, log }) => {
-    const title = await page.title();
-    log.info(`正在採集非結構化數據: ${title}`, { url: request.url });
+    log.info(`正在採集文章: ${request.url}`);
 
     // 等待文章本體加載
-    await page.waitForSelector('article');
+    await page.waitForSelector('h2', { timeout: 15000 });
 
     // 抓取核心資訊：包含標題、內容與留言數
     const results = await page.evaluate(() => {
-        const titleEl = document.querySelector('h1');
-        const contentEl = document.querySelector('article section');
-        const timeEl = document.querySelector('time');
+        // 1. 抓取標題 (對應截圖中的 h2)
+        const title = document.querySelector('h2')?.innerText || '';
+
+        // 2. 抓取內文 (對應截圖中 p 標籤內的 span)
+        // 我們選取所有 p 標籤，並將其內部的文字組合起來
+        const paragraphs = Array.from(document.querySelectorAll('p'))
+            .map(p => p.innerText.trim())
+            .filter(text => text.length > 0);
+        
+        const content = paragraphs.join('\n');
+
+        // 3. 抓取發文時間 (通常在 time 標籤)
+        const publishedAt = document.querySelector('time')?.getAttribute('datetime') || '';
 
         return {
-            title: titleEl ? titleEl.innerText : '',
-            content: contentEl ? contentEl.innerText : '',
-            publishedAt: timeEl ? timeEl.getAttribute('datetime') : '',
-            source: 'Dcard'
+            title,
+            content,
+            publishedAt,
         };
     });
+
+    if (!results.content) {
+        log.warning(`未能抓取到內文，請檢查網頁是否加載完全: ${request.url}`);
+    }
 
     // 將高品質數據存入 Dataset，供 n8n 串接 AI 進行分析
     await Dataset.pushData({
